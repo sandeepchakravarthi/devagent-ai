@@ -2,7 +2,12 @@ from __future__ import annotations
 
 import pytest
 from devagent.core.exceptions import LLMOutputParseError
-from devagent.llm.parsing import extract_json, parse_deletions, parse_file_blocks
+from devagent.llm.parsing import (
+    extract_json,
+    json_candidates,
+    parse_deletions,
+    parse_file_blocks,
+)
 
 
 def test_extract_json_plain_fenced_and_wrapped():
@@ -83,3 +88,20 @@ def test_lone_fences_are_removed_but_balanced_ones_kept():
     balanced = f"=== FILE: README.md ===\n{readme}=== END FILE ==="
     files = parse_file_blocks("\n".join([lone_close, lone_open, balanced]))
     assert files == {"m.py": "X = 1\n", "n.py": "Y = 2\n", "README.md": readme}
+
+
+def test_malformed_outer_object_is_repaired_not_replaced_by_nested_one():
+    """Seen with qwen2.5-coder:1.5b: trailing commas broke the outer plan object."""
+    text = (
+        '{"summary": "Login API", "files": [{"path": "app/main.py", "purpose": "app"},],'
+        ' "steps": ["a", "b",], "done": True,}'
+    )
+    candidates = json_candidates(text)
+    assert candidates[0]["summary"] == "Login API"
+    assert candidates[0]["done"] is True
+    assert {"path": "app/main.py", "purpose": "app"} in candidates
+
+
+def test_json_candidates_prefer_complete_objects():
+    text = 'noise {"a": 1} then ```json\n{"a": 1, "b": {"c": 2}}\n```'
+    assert json_candidates(text)[0] == {"a": 1, "b": {"c": 2}}

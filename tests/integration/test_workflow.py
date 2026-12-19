@@ -343,3 +343,16 @@ async def test_unusable_debugger_answer_costs_one_attempt(make_settings, service
     assert result["debug_attempts"] == 2
     second_prompt = llm.messages["debugger"][1][1]["content"]
     assert "produced no usable file changes" in second_prompt
+
+
+async def test_planner_recovers_from_trailing_commas(make_settings, services_factory):
+    settings = make_settings()
+    broken = plan_json().replace('"steps": [', '"steps": [').rstrip("}") + ",}"
+    llm = ScriptedLLM({"planner": [broken]})
+    services = await services_factory(settings, completion_fn=llm, executor=FakeExecutor())
+    task_id = await make_task(services)
+
+    result = await services.graph.ainvoke(initial_state(task_id), cfg(task_id))
+
+    assert result["plan"]["summary"] == "Calculator module"
+    assert llm.calls["planner"] == 1  # repaired, no re-prompt needed

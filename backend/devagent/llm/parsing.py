@@ -30,28 +30,64 @@ _DELETE_RE = re.compile(
 
 def extract_json(text: str) -> dict[str, Any]:
     """Return the first JSON object found in ``text``."""
-    candidates: list[str] = [m.group(1) for m in _FENCE_RE.finditer(text)]
-    candidates.append(text)
-    for candidate in candidates:
-        obj = _first_json_object(candidate)
-        if obj is not None:
-            return obj
-    raise LLMOutputParseError("No JSON object found in the model response")
+    candidates = json_candidates(text)
+    if not candidates:
+        raise LLMOutputParseError("No JSON object found in the model response")
+    return candidates[0]
 
 
-def _first_json_object(text: str) -> dict[str, Any] | None:
+def json_candidates(text: str) -> list[dict[str, Any]]:
+    """All top-level JSON objects in ``text``, most likely first.
+
+    Objects inside code fences come first, then objects in the raw text, then
+    objects found after light repairs that small models often need (trailing
+    commas, Python ``True``/``False``/``None``). The caller picks the first one
+    that matches its schema, so a nested object is never mistaken for the
+    answer when the outer object is malformed.
+    """
+    sources = [m.group(1) for m in _FENCE_RE.finditer(text)] + [text]
+    found: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for repaired in (False, True):
+        for source in sources:
+            chunk = _repair(source) if repaired else source
+            for obj in _top_level_objects(chunk):
+                key = repr(sorted(obj))
+                if key + str(len(obj)) not in seen:
+                    seen.add(key + str(len(obj)))
+                    found.append(obj)
+    # Larger objects are more likely to be the full answer than fragments.
+    found.sort(key=lambda obj: len(obj), reverse=True)
+    return found
+
+
+def _top_level_objects(text: str) -> list[dict[str, Any]]:
     decoder = json.JSONDecoder()
+    objects: list[dict[str, Any]] = []
     index = text.find("{")
     while index != -1:
         try:
-            obj, _ = decoder.raw_decode(text, index)
+            obj, end = decoder.raw_decode(text, index)
         except json.JSONDecodeError:
             index = text.find("{", index + 1)
             continue
         if isinstance(obj, dict):
-            return obj
-        index = text.find("{", index + 1)
-    return None
+            objects.append(obj)
+            index = text.find("{", end)  # skip objects nested inside this one
+        else:
+            index = text.find("{", index + 1)
+    return objects
+
+
+_TRAILING_COMMA_RE = re.compile(r",(\s*[}\]])")
+_PY_LITERAL_RE = re.compile(r"(?<=[:\[,\s])(True|False|None)(?=\s*[,}\]])")
+
+
+def _repair(text: str) -> str:
+    text = _TRAILING_COMMA_RE.sub(r"\1", text)
+    return _PY_LITERAL_RE.sub(
+        lambda m: {"True": "true", "False": "false", "None": "null"}[m.group(1)], text
+    )
 
 
 def parse_file_blocks(text: str, *, allow_unterminated: bool = True) -> dict[str, str]:

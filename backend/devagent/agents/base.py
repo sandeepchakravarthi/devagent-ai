@@ -14,7 +14,7 @@ from pydantic import BaseModel, ValidationError
 from devagent.core.config import Settings
 from devagent.core.exceptions import ConfigError, LLMOutputParseError
 from devagent.llm.gateway import LLMGateway, LLMResult, ModelSelection, TokenBudget
-from devagent.llm.parsing import extract_json
+from devagent.llm.parsing import json_candidates
 from devagent.memory.long_term import LessonStore
 from devagent.memory.short_term import ShortTermMemory
 from devagent.services.reporter import TaskReporter
@@ -90,7 +90,11 @@ class BaseAgent:
     async def ask_json(
         self, scope: RunScope, system: str, user: str, model: type[ModelT]
     ) -> ModelT:
-        """Ask for JSON and validate it, re-prompting on malformed output."""
+        """Ask for JSON and validate it, re-prompting on malformed output.
+
+        Every JSON object in the answer is tried against the schema, so a
+        malformed outer object does not make a nested one count as the answer.
+        """
         messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
         last_error = ""
         for attempt in range(self.settings.llm.max_parse_retries + 1):
@@ -101,22 +105,23 @@ class BaseAgent:
                 budget=scope.budget,
                 selection=scope.selection,
             )
-            try:
-                return model.model_validate(extract_json(result.text))
-            except (LLMOutputParseError, ValidationError) as exc:
-                last_error = str(exc)[:800]
-                logger.info(
-                    "%s: invalid JSON on attempt %d: %s", self.name, attempt + 1, last_error
-                )
-                messages += [
-                    {"role": "assistant", "content": result.text[:4000]},
-                    {
-                        "role": "user",
-                        "content": "Your answer was not valid. Error:\n"
-                        f"{last_error}\n"
-                        "Reply again with ONLY the JSON object in the required shape.",
-                    },
-                ]
+            candidates = json_candidates(result.text)
+            last_error = "No JSON object found in the answer"
+            for candidate in candidates:
+                try:
+                    return model.model_validate(candidate)
+                except ValidationError as exc:
+                    last_error = str(exc)[:800]
+            logger.info("%s: invalid JSON on attempt %d: %s", self.name, attempt + 1, last_error)
+            messages += [
+                {"role": "assistant", "content": result.text[:4000]},
+                {
+                    "role": "user",
+                    "content": "Your answer was not valid. Error:\n"
+                    f"{last_error}\n"
+                    "Reply again with ONLY the JSON object in the required shape.",
+                },
+            ]
         raise LLMOutputParseError(f"{self.name} did not return valid JSON: {last_error}")
 
 
