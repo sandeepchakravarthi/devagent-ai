@@ -1,0 +1,284 @@
+{
+  "app": {
+    "name": "DevAgent AI",
+    "environment": "dev",
+    "debug": true,
+    "host": "127.0.0.1",
+    "port": 8000,
+    "api_prefix": "/api/v1",
+    "cors_origins": [
+      "http://localhost:5173",
+      "http://127.0.0.1:5173"
+    ],
+    "log_level": "INFO",
+    "log_format": "console"
+  },
+  "paths": {
+    "workspace_root": "./var/workspaces",
+    "logs_dir": "./var/logs",
+    "prompts_dir": "./backend/devagent/prompts"
+  },
+  "database": {
+    "url_env": "DATABASE_URL",
+    "echo": false,
+    "pool_size": 5,
+    "auto_create_tables": true
+  },
+  "redis": {
+    "url_env": "REDIS_URL",
+    "key_prefix": "devagent",
+    "short_term_ttl_seconds": 86400,
+    "max_messages_per_agent": 20
+  },
+  "auth": {
+    "jwt_secret_env": "JWT_SECRET",
+    "jwt_algorithm": "HS256",
+    "access_token_expire_minutes": 120,
+    "bootstrap_admin_email_env": "ADMIN_EMAIL",
+    "bootstrap_admin_password_env": "ADMIN_PASSWORD",
+    "min_password_length": 10
+  },
+  "rbac": {
+    "roles": {
+      "admin": [
+        "*"
+      ],
+      "reviewer": [
+        "task:create",
+        "task:read",
+        "task:approve",
+        "task:cancel",
+        "model:override",
+        "metrics:read"
+      ],
+      "developer": [
+        "task:create",
+        "task:read",
+        "task:cancel",
+        "model:override"
+      ],
+      "viewer": [
+        "task:read"
+      ]
+    },
+    "default_role": "developer"
+  },
+  "llm": {
+    "default_model": "ollama-qwen-coder",
+    "allow_user_override": true,
+    "request_timeout_seconds": 300,
+    "max_retries": 2,
+    "retry_backoff_seconds": 2.0,
+    "max_parse_retries": 2,
+    "models": {
+      "ollama-qwen-coder": {
+        "provider": "ollama",
+        "model": "qwen2.5-coder:7b",
+        "api_base": "http://localhost:11434",
+        "local": true,
+        "display_name": "Qwen 2.5 Coder 7B (local, Ollama)",
+        "extra_params": {
+          "num_ctx": 16384,
+          "repeat_penalty": 1.1
+        }
+      },
+      "ollama-llama": {
+        "provider": "ollama",
+        "model": "llama3.1:8b",
+        "api_base": "http://localhost:11434",
+        "local": true,
+        "display_name": "Llama 3.1 8B (local, Ollama)",
+        "extra_params": {
+          "num_ctx": 16384,
+          "repeat_penalty": 1.1
+        }
+      },
+      "openai-luna": {
+        "provider": "openai",
+        "model": "gpt-6-luna",
+        "api_key_env": "OPENAI_API_KEY",
+        "display_name": "OpenAI GPT-6 Luna (cloud)"
+      },
+      "openai-sol": {
+        "provider": "openai",
+        "model": "gpt-6.1-sol",
+        "api_key_env": "OPENAI_API_KEY",
+        "display_name": "OpenAI GPT-6.1 Sol (cloud)"
+      },
+      "anthropic-sonnet": {
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-5",
+        "api_key_env": "ANTHROPIC_API_KEY",
+        "display_name": "Anthropic Claude Sonnet 5.5 (cloud)"
+      },
+      "gemini-flash": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash",
+        "api_key_env": "GEMINI_API_KEY",
+        "display_name": "Google Gemini 3.5 Flash (cloud)"
+      },
+      "groq-gpt-oss": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "api_key_env": "GROQ_API_KEY",
+        "display_name": "Groq GPT-OSS 120B (cloud)"
+      },
+      "lmstudio-local": {
+        "provider": "openai_compatible",
+        "model": "local-model",
+        "api_base": "http://localhost:1234/v1",
+        "local": true,
+        "display_name": "Any OpenAI-compatible server (LM Studio, vLLM)"
+      }
+    },
+    "agents": {
+      "planner": {
+        "model": null,
+        "fallback_models": [],
+        "temperature": 0.2,
+        "max_tokens": 2048
+      },
+      "developer": {
+        "model": null,
+        "fallback_models": [],
+        "temperature": 0.1,
+        "max_tokens": 8192
+      },
+      "debugger": {
+        "model": null,
+        "fallback_models": [],
+        "temperature": 0.1,
+        "max_tokens": 8192
+      },
+      "reviewer": {
+        "model": null,
+        "fallback_models": [],
+        "temperature": 0.0,
+        "max_tokens": 2048
+      }
+    }
+  },
+  "workflow": {
+    "max_plan_revisions": 2,
+    "max_debug_attempts": 3,
+    "max_review_rounds": 1,
+    "max_total_tokens_per_task": 250000,
+    "require_plan_approval": true,
+    "require_pr_approval": true,
+    "lock_tests_after_generation": true,
+    "test_file_patterns": [
+      "tests/*",
+      "test_*.py",
+      "*_test.py",
+      "conftest.py",
+      "*/conftest.py",
+      "*/test_*.py"
+    ],
+    "max_files_per_task": 40,
+    "max_file_bytes": 200000,
+    "allowed_file_extensions": [
+      ".py",
+      ".txt",
+      ".md",
+      ".toml",
+      ".cfg",
+      ".ini",
+      ".json",
+      ".yaml",
+      ".yml"
+    ],
+    "min_tests_required": 1
+  },
+  "sandbox": {
+    "image": "devagent-sandbox:latest",
+    "dockerfile": "./docker/sandbox.Dockerfile",
+    "build_context": "./docker",
+    "auto_build_image": false,
+    "docker_host_env": "DOCKER_HOST",
+    "runtime": null,
+    "cpu_limit": 1.0,
+    "memory_limit": "512m",
+    "pids_limit": 128,
+    "timeout_seconds": 120,
+    "workdir": "/workspace",
+    "workspace_tmpfs_size": "128m",
+    "tmp_tmpfs_size": "64m",
+    "user": "1000:1000",
+    "network_disabled": true,
+    "allow_dependency_install": false,
+    "install_network": "bridge",
+    "install_timeout_seconds": 180,
+    "allowed_packages": [
+      "fastapi",
+      "pydantic",
+      "pydantic-settings",
+      "httpx",
+      "pyjwt",
+      "bcrypt",
+      "passlib",
+      "sqlalchemy",
+      "email-validator",
+      "python-multipart",
+      "requests",
+      "pytest",
+      "pytest-cov"
+    ],
+    "pytest_args": [
+      "-q",
+      "-p",
+      "no:cacheprovider",
+      "--maxfail=50"
+    ],
+    "max_output_chars": 20000
+  },
+  "review": {
+    "run_bandit": true,
+    "run_ruff": true,
+    "run_secret_scan": true,
+    "llm_review": true,
+    "block_on_severity": "high",
+    "min_coverage_percent": 70,
+    "coverage_issue_severity": "medium"
+  },
+  "github": {
+    "api_url": "https://api.github.com",
+    "token_env": "GITHUB_TOKEN",
+    "owner": "sandeepchakravarthi",
+    "repo": "devagent-playground",
+    "base_branch": "main",
+    "branch_prefix": "devagent/",
+    "target_dir": "generated",
+    "draft_pr": true,
+    "labels": [
+      "devagent",
+      "ai-generated"
+    ],
+    "request_timeout_seconds": 30
+  },
+  "tools": {
+    "transport": "mcp",
+    "mcp_server_name": "devagent-tools"
+  },
+  "memory": {
+    "short_term_backend": "redis",
+    "long_term_enabled": true,
+    "max_lessons_in_prompt": 3
+  },
+  "runner": {
+    "max_concurrent_tasks": 2
+  },
+  "checkpointer": {
+    "backend": "postgres",
+    "url_env": "CHECKPOINT_DATABASE_URL"
+  },
+  "monitoring": {
+    "langsmith_enabled": false,
+    "langsmith_project": "devagent-ai-dev",
+    "langsmith_api_key_env": "LANGSMITH_API_KEY",
+    "langsmith_endpoint": "https://api.smith.langchain.com",
+    "otel_enabled": true,
+    "otel_service_name": "devagent-backend",
+    "otel_exporter": "none",
+    "otel_endpoint": "http://localhost:4318"
+  }
+}

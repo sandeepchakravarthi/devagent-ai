@@ -1,0 +1,129 @@
+# DevAgent AI - full stack.
+#
+#   Local development (backend + frontend run on your machine):
+#     docker compose up -d postgres redis
+#
+#   Everything in containers:
+#     docker compose --profile build build sandbox-image   # once
+#     docker compose up -d --build
+#
+#   Optional local LLM server in Docker (otherwise install Ollama natively):
+#     docker compose --profile local-llm up -d ollama
+#
+# Secrets come from .env (see .env.example). Settings come from config/*.json.
+
+name: devagent
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-devagent}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-devagent}
+      POSTGRES_DB: ${POSTGRES_DB:-devagent}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-devagent}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # Builds the image that generated code runs in. Never started as a service.
+  sandbox-image:
+    profiles: ["build"]
+    build:
+      context: ./docker
+      dockerfile: sandbox.Dockerfile
+    image: devagent-sandbox:latest
+
+  # The backend talks to Docker through this proxy, which exposes only the
+  # API calls the sandbox needs, instead of mounting the raw Docker socket.
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:0.3
+    environment:
+      DISABLE_IPV6: 1   # works on hosts without IPv6
+      CONTAINERS: 1
+      EXEC: 1
+      IMAGES: 1
+      NETWORKS: 1
+      POST: 1
+      INFO: 1
+      PING: 1
+      VOLUMES: 0
+      SERVICES: 0
+      SWARM: 0
+      SECRETS: 0
+      CONFIGS: 0
+      BUILD: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    env_file: .env
+    environment:
+      DEVAGENT_ENV: prod
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-devagent}:${POSTGRES_PASSWORD:-devagent}@postgres:5432/${POSTGRES_DB:-devagent}
+      CHECKPOINT_DATABASE_URL: postgresql://${POSTGRES_USER:-devagent}:${POSTGRES_PASSWORD:-devagent}@postgres:5432/${POSTGRES_DB:-devagent}
+      REDIS_URL: redis://redis:6379/0
+      DOCKER_HOST: tcp://docker-proxy:2375
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # reach Ollama running on your machine
+    volumes:
+      - workspaces:/var/lib/devagent/workspaces
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      docker-proxy:
+        condition: service_started
+    expose:
+      - "8000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  ollama:
+    profiles: ["local-llm"]
+    image: ollama/ollama:latest
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama-models:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:
+  workspaces:
+  ollama-models:

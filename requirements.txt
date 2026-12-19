@@ -1,0 +1,39 @@
+# Pinned versions the project is tested with (generated from pyproject.toml).
+# Install with: pip install -r requirements.txt  (or: pip install -e ".[dev]")
+fastapi==0.168.3
+uvicorn[standard]==0.58.0
+pydantic==2.14.4
+email-validator==2.4.0
+python-dotenv==1.2.4
+sqlalchemy==2.1.10
+asyncpg==0.32.0
+aiosqlite==0.22.1
+alembic==1.20.1
+redis==5.3.1
+langgraph==1.3.5
+langgraph-checkpoint-postgres==3.3.0
+psycopg==3.3.10
+psycopg-pool==3.3.4
+psycopg-binary==3.3.10
+litellm==1.114.2
+mcp==2.4.0
+docker==7.2.0
+httpx==0.29.0
+PyJWT==2.15.1
+bcrypt==5.1.0
+sse-starlette==4.0.1
+defusedxml==0.7.1
+opentelemetry-api==1.46.2
+opentelemetry-sdk==1.46.2
+opentelemetry-exporter-otlp-proto-http==1.46.2
+opentelemetry-instrumentation-fastapi==0.67b2
+langsmith==0.18.0
+
+# Development and test tools
+pytest==9.2.0
+pytest-asyncio==1.5.0
+pytest-cov==7.1.0
+respx==0.23.1
+fakeredis==2.41.0
+ruff==0.17.8
+mypy==2.5.0
