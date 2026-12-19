@@ -44,9 +44,9 @@ async def check() -> int:
         try:
             from redis import asyncio as aioredis
 
-            client = aioredis.from_url(get_secret(settings.redis.url_env) or "")
-            await client.ping()
-            await client.aclose()
+            redis_client = aioredis.from_url(get_secret(settings.redis.url_env) or "")
+            await redis_client.ping()
+            await redis_client.aclose()
             _ok("redis", True)
         except Exception as exc:
             healthy = _ok("redis", False, str(exc)) and healthy
@@ -65,8 +65,8 @@ async def check() -> int:
         label = f"model {key}" + ("" if optional else " (in use)")
         if model.provider == "ollama":
             try:
-                async with httpx.AsyncClient(timeout=3) as client:
-                    tags = (await client.get(f"{model.api_base}/api/tags")).json()
+                async with httpx.AsyncClient(timeout=3) as http:
+                    tags = (await http.get(f"{model.api_base}/api/tags")).json()
                 names = {m.get("name") for m in tags.get("models", [])}
                 pulled = model.model in names or f"{model.model}:latest" in names
                 detail = "pulled" if pulled else f"run `ollama pull {model.model}`"

@@ -22,8 +22,10 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - name: Install
-        run: pip install -e ".[dev]"
+      - name: Install (pinned, tested versions)
+        run: |
+          pip install -r requirements.txt
+          pip install -e . --no-deps
       - name: Ruff
         run: |
           ruff check backend tests
@@ -42,8 +44,10 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - name: Install
-        run: pip install -e ".[dev]"
+      - name: Install (pinned, tested versions)
+        run: |
+          pip install -r requirements.txt
+          pip install -e . --no-deps
       - name: Build sandbox image
         run: docker build -f docker/sandbox.Dockerfile -t devagent-sandbox:latest docker
       - name: Sandbox tests
@@ -77,8 +81,10 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - name: Install
-        run: pip install -e ".[dev]"
+      - name: Install (pinned, tested versions)
+        run: |
+          pip install -r requirements.txt
+          pip install -e . --no-deps
       - name: Migrations
         run: alembic upgrade head && alembic downgrade base && alembic upgrade head
       - name: Service tests
